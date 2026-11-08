@@ -9,7 +9,7 @@ from pymilvus import DataType, FieldSchema, CollectionSchema
 from pymilvus.milvus_client import IndexParams
 
 from app.core.config import settings
-from app.core.llm import extractor_llm
+from app.core.llm import summary_llm
 from app.db.milvus.client import milvus_client
 from app.db.mysql.entities import MessageEntity
 from app.db.mysql.session import AsyncSessionLocal
@@ -249,7 +249,7 @@ async def relevant_user_memories(state:State,config:RunnableConfig) -> State:
 #创建压缩对话节点（减少Token消耗）
 summarization_node  = SummarizationNode(
     token_counter=count_tokens_for_messages,
-    model=extractor_llm,
+    model=summary_llm,
     max_tokens_before_summary=4096,
     max_tokens=512
 )
