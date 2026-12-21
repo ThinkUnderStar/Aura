@@ -42,6 +42,11 @@ public class Message {
     private String content;
 
     /**
+     * 本条 assistant 消息消耗的积分（stream 结束时由 Java 扣费后回填）
+     */
+    private Long pointsCost;
+
+    /**
      * 乐观锁版本号
      * <p>
      * 插入时自动填充为 1，每次更新时自动 +1。

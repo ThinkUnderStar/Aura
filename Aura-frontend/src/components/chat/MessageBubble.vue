@@ -163,6 +163,7 @@ function copy() {
           <AppIcon name="copy" :size="12" />复制
         </button>
         <span>{{ formatTime(message.createTime, false) }}</span>
+        <span v-if="message.pointsCost != null" class="text-muted">消耗 {{ message.pointsCost }} 积分</span>
       </div>
     </div>
   </div>

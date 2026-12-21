@@ -28,7 +28,25 @@ export interface UserVO {
   banEndTime: string | null
   banReason: string | null
   banBy: number | null
+  points: number
   token: string | null
+}
+
+/** 充值下单结果 */
+export interface PayOrderVO {
+  orderNo: string
+  amount: number
+  points: number
+  payForm: string
+}
+
+/** 充值记录 */
+export interface PaymentOrderVO {
+  orderNo: string
+  amount: number
+  points: number
+  status: number
+  createTime: string
 }
 
 export interface Agent {
@@ -101,6 +119,7 @@ export interface MessageVO {
   role: 'user' | 'assistant' | 'tool_confirm'
   content: string
   createTime: string
+  pointsCost: number | null
   action: string | null
   editedContent: string | null
 }

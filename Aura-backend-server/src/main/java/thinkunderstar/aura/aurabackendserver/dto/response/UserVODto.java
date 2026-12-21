@@ -17,7 +17,8 @@ public class UserVODto {
             LocalDateTime banStartTime,
             LocalDateTime banEndTime,
             String banReason,
-            Long banBy
+            Long banBy,
+            Long points
     ) {
         this.id = id;
         this.username = username;
@@ -30,6 +31,7 @@ public class UserVODto {
         this.banEndTime = banEndTime;
         this.banReason = banReason;
         this.banBy = banBy;
+        this.points = points;
         this.token = null;
     }
 
@@ -44,5 +46,11 @@ public class UserVODto {
     private LocalDateTime banEndTime;
     private String banReason;
     private Long banBy;
+
+    /**
+     * 积分余额
+     */
+    private Long points;
+
     private String token;
 }

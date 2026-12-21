@@ -23,4 +23,10 @@ public class ChatVODto {
      *  1-包含敏感词 0-不包括敏感词
      */
     private int isSensitive;
+
+    /**
+     * 1-账户有积分，允许对话；0-积分为0，走无积分死回复分路
+     * 由 Java 端查询用户积分后传给 Python，与 isSensitive 同构
+     */
+    private int hasPoints;
 }

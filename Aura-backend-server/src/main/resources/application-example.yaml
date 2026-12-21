@@ -72,3 +72,32 @@ logging:
   logback:
     rollingpolicy:
       max-file-size: 10MB
+
+############## 支付宝配置 ##############
+# 沙箱 / 生产共用同一套代码，仅切换 server-url：
+#   沙箱：https://openapi-sandbox.dl.alipaydev.com/gateway.do
+#   生产：https://openapi.alipay.com/gateway.do
+# 真实 app-id、私钥、公钥请填入 gitignore 的 application.yaml，切勿提交到仓库。
+alipay:
+  server-url: "https://openapi-sandbox.dl.alipaydev.com/gateway.do"
+  app-id: "YOUR_APP_ID"
+  private-key: "YOUR_APP_PRIVATE_KEY"
+  alipay-public-key: "YOUR_ALIPAY_PUBLIC_KEY"
+  sign-type: "RSA2"
+  charset: "UTF-8"
+  format: "json"
+  # 异步回调地址：需公网可达（本地调试可用 ngrok），域名后需带 context-path /aura，
+  # ngrok 应指向 Aura 后端 8001 端口；回调验签通过后自动入账积分。
+  notify-url: "https://your-domain.example/aura/pay/notify"
+  return-url: "https://your-domain.example/aura/pay/return"
+
+############## 对话计费单价配置 ##############
+# 每次对话在流结束时按实际 token 用量换算积分并扣减，
+# 余额不足则扣到 0 为止（不会出现负数），应扣积分照实展示。
+billing:
+  # 每千输入 token 消耗的积分
+  input-price-per-1k: 0.4
+  # 每千输出 token 消耗的积分
+  output-price-per-1k: 1.6
+  # 每次联网搜索消耗的积分
+  web-search-price: 2

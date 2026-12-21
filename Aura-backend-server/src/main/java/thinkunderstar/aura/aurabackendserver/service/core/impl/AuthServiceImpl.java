@@ -334,7 +334,8 @@ public class AuthServiceImpl implements AuthService {
                 user.getBanStartTime(),
                 user.getBanEndTime(),
                 user.getBanReason(),
-                user.getBanBy()
+                user.getBanBy(),
+                user.getPoints()
         );
 
         //是否被封禁

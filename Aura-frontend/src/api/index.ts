@@ -9,6 +9,8 @@ import type {
   Notification,
   OperationLog,
   Page,
+  PayOrderVO,
+  PaymentOrderVO,
   Report,
   Result,
   UserVO,
@@ -219,4 +221,14 @@ export const adminApi = {
     http.put<Result<void>>('/auth/ban', data),
   unbanUser: (targetUserId: number) =>
     http.put<Result<void>>('/auth/unban', null, { params: { targetUserId } }),
+}
+
+// ============ 充值/积分 ============
+export const payApi = {
+  /** 创建充值订单，返回支付宝支付表单（HTML），前端写入 DOM 自动提交 */
+  recharge: (amount: number) => http.post<Result<PayOrderVO>>('/pay/recharge', { amount }),
+  /** 我的充值记录 */
+  orders: () => http.get<Result<PaymentOrderVO[]>>('/pay/orders'),
+  /** 最新积分 */
+  points: () => http.get<Result<number>>('/pay/points'),
 }

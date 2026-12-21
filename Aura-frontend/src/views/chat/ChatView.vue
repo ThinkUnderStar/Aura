@@ -33,7 +33,7 @@ const currentAgentId = ref<number | null>(null)
 
 // 流式状态上提到 chatStream store：切模块（含 /admin）不再卸载即断流
 const chatStream = useChatStreamStore()
-const { streamingAgents, streamingByAgent, interruptByAgent } = storeToRefs(chatStream)
+const { streamingAgents, streamingByAgent, interruptByAgent, usageByAgent } = storeToRefs(chatStream)
 
 const loadingAgents = ref(false)
 const loadingMessages = ref(false)
@@ -68,6 +68,7 @@ const currentAgent = computed(() => agents.value.find((a) => a.id === currentAge
 const currentStreaming = computed(() => currentAgentId.value != null && !!streamingAgents.value[currentAgentId.value])
 const currentStreamingText = computed(() => (currentAgentId.value != null ? streamingByAgent.value[currentAgentId.value] ?? '' : ''))
 const currentInterrupt = computed(() => (currentAgentId.value != null ? interruptByAgent.value[currentAgentId.value] ?? null : null))
+const currentUsage = computed(() => (currentAgentId.value != null ? usageByAgent.value[currentAgentId.value] ?? null : null))
 const hasMessages = computed(() => messages.value.length > 0 || currentStreaming.value || !!currentStreamingText.value || !!currentInterrupt.value)
 
 async function scrollToBottom() {
@@ -133,14 +134,17 @@ function selectAgent(agent: Agent) {
 
 // 组件存活的期间，流收尾时把完整文本落库到当前视图的消息列表。
 // 组件卸载后（切到别的模块）store 里没有钩子，等切回来由 loadMessages 从后端拉取。
-chatStream.setFinalizeHook((agentId) => {
+chatStream.setFinalizeHook((agentId, usage) => {
   const text = streamingByAgent.value[agentId] ?? ''
   // 仅当收尾时正好在查看该智能体才落库
   if (text.trim() && agentId === currentAgentId.value) {
-    // 快速切换时 loadMessages 可能已把后端写入的这条拉进列表，避免本地再 push 造成重复
-    const alreadyStored = messages.value.some(
-      (m) => m.agentId === agentId && m.role === 'assistant' && m.content === text,
-    )
+    // 快速切换时 loadMessages 可能已把后端写入的这条拉进列表，避免本地再 push 造成重复。
+    // 只跟列表最后一条比对：若最后一条已是后端拉回的同内容 assistant 才视为已存在。
+    // 不能用全列表 some 按内容匹配——同一句回复（如无积分提示）历史上出现过时，
+    // 会把本次新回复误判成"已存在"而不显示（表现为气泡闪一下又消失）。
+    const last = messages.value[messages.value.length - 1]
+    const alreadyStored =
+      !!last && last.agentId === agentId && last.role === 'assistant' && last.content === text && last.id > 0
     if (!alreadyStored) {
       messages.value.push({
         id: -Date.now(),
@@ -148,6 +152,7 @@ chatStream.setFinalizeHook((agentId) => {
         role: 'assistant',
         content: text,
         createTime: new Date().toISOString(),
+        pointsCost: usage?.points_cost ?? null,
         action: null,
         editedContent: null,
       })
@@ -165,6 +170,9 @@ function makeHandlers(agentId: number): StreamHandlers {
     onInterrupt: (p) => {
       chatStream.setInterrupt(agentId, p)
       scrollToBottom()
+    },
+    onUsage: (u) => {
+      chatStream.setUsage(agentId, u)
     },
     onDone: () => {
       if (!interruptByAgent.value[agentId]) chatStream.finalize(agentId)
@@ -192,6 +200,7 @@ async function send(text: string) {
     role: 'user',
     content: text,
     createTime: new Date().toISOString(),
+    pointsCost: null,
     action: null,
     editedContent: null,
   })
@@ -416,6 +425,10 @@ init()
               </span>
               <span v-if="currentStreaming" class="inline-block h-4 w-1.5 animate-pulse bg-ink-solid align-middle" />
             </div>
+            <p v-if="currentUsage" class="mt-1 text-xs text-faint">
+              本次消耗 {{ currentUsage.points_cost }} 积分
+              <span v-if="currentUsage.web_search"> · 联网搜索</span>
+            </p>
           </div>
         </div>
 

@@ -16,10 +16,10 @@ public interface MessageMapper extends BaseMapper<Message> {
      * @param agentId Agent ID
      * @return 分页消息列表
      */
-    @Select("SELECT id, agent_id, role, content, create_time, action, edited_content " +
+    @Select("SELECT id, agent_id, role, content, create_time, points_cost, action, edited_content " +
             "FROM messages " +
             "WHERE agent_id = #{agentId} " +
-            "ORDER BY create_time DESC")
+            "ORDER BY create_time DESC, id DESC")
     Page<MessageVODto> selectMessageVODto(Page<MessageVODto> page,
                                           @Param("agentId") Long agentId);
 }

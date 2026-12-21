@@ -13,6 +13,31 @@ from app.models.response import Result
 from app.services.agent.prompts import DEFAULT_SYSTEM_PROMPT
 
 
+def _build_usage_event(input_tokens: int, output_tokens: int, web_search: int, has_answer: bool = False) -> str:
+    """把本轮 token 用量封装成 SSE 事件载荷（[USAGE] 前缀，Java 端据此识别并扣费）。
+
+    has_answer 标记本轮是否产生了 AI 文本回复，Java 据此决定是否把消耗回填到
+    最新一条 assistant 消息；中断场景只有工具调用没有文本回复，避免误改历史消息。
+    """
+    payload = {
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "web_search": web_search,
+        "has_answer": 1 if has_answer else 0,
+    }
+    return f"data: [USAGE]{json.dumps(payload)}\n\n"
+
+
+def _extract_tokens(message) -> tuple[int, int]:
+    """从 AIMessage 的 usage_metadata 中提取输入/输出 token，兼容新旧字段名。"""
+    usage = getattr(message, "usage_metadata", None) or {}
+    if not isinstance(usage, dict):
+        return 0, 0
+    input_tokens = usage.get("input_tokens") or usage.get("prompt_tokens") or 0
+    output_tokens = usage.get("output_tokens") or usage.get("completion_tokens") or 0
+    return int(input_tokens), int(output_tokens)
+
+
 async def chat_with_agent_service(agent_id: int,chat_dto: ChatDto) -> AsyncGenerator[str,None]:
     """
     与指定 Agent 进行流式对话（SSE 实时推送）
@@ -73,7 +98,8 @@ async def chat_with_agent_service(agent_id: int,chat_dto: ChatDto) -> AsyncGener
             "knowledge_bases": chat_dto.knowledge_bases,
             "from_checkpoint_id": checkpoint_id,
             "enable_web_search": chat_dto.enable_web_search,
-            "is_sensitive": chat_dto.is_sensitive
+            "is_sensitive": chat_dto.is_sensitive,
+            "has_points": chat_dto.has_points
         }
     }
 
@@ -83,13 +109,25 @@ async def chat_with_agent_service(agent_id: int,chat_dto: ChatDto) -> AsyncGener
         config=config,
         version="v2",
     )
- 
+
+    # 本轮 token 统计（只算主对话模型 llm_node，排除 summary_llm 压缩调用）
+    input_tokens = 0
+    output_tokens = 0
+    has_answer = False
+
     async for event in astream:
-        if event["event"] == "on_chat_model_stream" and event["metadata"]["langgraph_node"] == "llm_node":
+        if event["event"] == "on_chat_model_stream" and event["metadata"].get("langgraph_node") == "llm_node":
             content = event["data"]["chunk"].content
 
             if content != "":
+                has_answer = True
                 yield f"data: {json.dumps(content)}\n\n"
+
+        # 在模型调用结束时累加真实 token 用量（usage_metadata 在 end 事件里最完整）
+        if event["event"] == "on_chat_model_end" and event["metadata"].get("langgraph_node") == "llm_node":
+            i, o = _extract_tokens(event["data"].get("output"))
+            input_tokens += i
+            output_tokens += o
 
         if (
             event["event"] == "on_chain_stream"
@@ -103,7 +141,16 @@ async def chat_with_agent_service(agent_id: int,chat_dto: ChatDto) -> AsyncGener
 
         if event["event"] == "on_chain_end" and event["name"] == "sensitive_content_handler":
             content = event["data"]["output"]["messages"][0].content
+            has_answer = True
             yield f"data: {json.dumps(content)}\n\n"
+
+        if event["event"] == "on_chain_end" and event["name"] == "no_points_handler":
+            content = event["data"]["output"]["messages"][0].content
+            has_answer = True
+            yield f"data: {json.dumps(content)}\n\n"
+
+    # 流末尾统一推送本轮 token 用量，Java 端据此扣费
+    yield _build_usage_event(input_tokens, output_tokens, chat_dto.enable_web_search or 0, has_answer)
 
 
 async def tool_allow_service(
@@ -154,6 +201,7 @@ async def tool_allow_service(
             "thread_id": "aura-thread-" + str(tool_allow_dto.agent_id),
             "agent_id": tool_allow_dto.agent_id,
             "enable_web_search": tool_allow_dto.enable_web_search,
+            "has_points": tool_allow_dto.has_points,
         }
     }
 
@@ -168,12 +216,22 @@ async def tool_allow_service(
         version="v2",
     )
 
+    input_tokens = 0
+    output_tokens = 0
+    has_answer = False
+
     async for event in astream:
         if event["event"] == "on_chat_model_stream":
             content = event["data"]["chunk"].content
 
             if content != "":
+                has_answer = True
                 yield f"data: {json.dumps(content)}\n\n"
+
+        if event["event"] == "on_chat_model_end" and event["metadata"].get("langgraph_node") == "llm_node":
+            i, o = _extract_tokens(event["data"].get("output"))
+            input_tokens += i
+            output_tokens += o
 
         if (
             event["event"] == "on_chain_stream"
@@ -184,6 +242,8 @@ async def tool_allow_service(
             value_json = json.dumps(value)
 
             yield f"data: [INTERRUPT]{value_json}\n\n"
+
+    yield _build_usage_event(input_tokens, output_tokens, tool_allow_dto.enable_web_search or 0, has_answer)
 
 async def clear_session_message_service(
         agent_id: int
@@ -300,7 +360,8 @@ async def update_message_service(
             "from_checkpoint_id": update_message_dto.message.from_checkpoint_id,
             "enable_web_search": update_message_dto.enable_web_search,
             "checkpoint_id": update_message_dto.message.from_checkpoint_id,
-            "is_sensitive": update_message_dto.is_sensitive
+            "is_sensitive": update_message_dto.is_sensitive,
+            "has_points": update_message_dto.has_points
         }
     }
 
@@ -310,12 +371,22 @@ async def update_message_service(
         version="v2",
     )
 
+    input_tokens = 0
+    output_tokens = 0
+    has_answer = False
+
     async for event in astream:
         if event["event"] == "on_chat_model_stream":
             content = event["data"]["chunk"].content
 
             if content != "":
+                has_answer = True
                 yield f"data: {json.dumps(content)}\n\n"
+
+        if event["event"] == "on_chat_model_end" and event["metadata"].get("langgraph_node") == "llm_node":
+            i, o = _extract_tokens(event["data"].get("output"))
+            input_tokens += i
+            output_tokens += o
 
         if (
             event["event"] == "on_chain_stream"
@@ -329,7 +400,15 @@ async def update_message_service(
 
         if event["event"] == "on_chain_end" and event["name"] == "sensitive_content_handler":
             content = event["data"]["output"]["messages"][0].content
+            has_answer = True
             yield f"data: {json.dumps(content)}\n\n"
+
+        if event["event"] == "on_chain_end" and event["name"] == "no_points_handler":
+            content = event["data"]["output"]["messages"][0].content
+            has_answer = True
+            yield f"data: {json.dumps(content)}\n\n"
+
+    yield _build_usage_event(input_tokens, output_tokens, update_message_dto.enable_web_search or 0, has_answer)
 
 
 

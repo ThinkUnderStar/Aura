@@ -18,6 +18,11 @@ public class User {
     private String avatar;
 
     /**
+     * 积分余额，充值所得，用于对话消耗
+     */
+    private Long points;
+
+    /**
      * 1-普通用户 2-管理员
      */
     private Integer role;

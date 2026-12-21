@@ -15,6 +15,9 @@ public class MessageVODto {
     private String content;
     private LocalDateTime createTime;
 
+    /** 本条 assistant 消息消耗的积分，其他角色为 null */
+    private Long pointsCost;
+
     // ===== 工具确认专用字段 =====
     private String action;
     private String editedContent;

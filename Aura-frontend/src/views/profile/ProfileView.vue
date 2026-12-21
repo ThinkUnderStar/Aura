@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { authApi, userApi } from '@/api'
+import { authApi, payApi, userApi } from '@/api'
+import type { PaymentOrderVO } from '@/types'
 import { useAuthStore } from '@/stores/auth'
 import { useAvatarGenStore } from '@/stores/avatarGen'
 import { toast } from '@/stores/toast'
@@ -41,6 +42,77 @@ const showDelete = ref(false)
 const deleting = ref(false)
 
 const isAdmin = computed(() => auth.isAdmin)
+
+// ==================== 积分与充值 ====================
+const rechargeAmount = ref('')
+const recharging = ref(false)
+const refreshingPoints = ref(false)
+const orders = ref<PaymentOrderVO[]>([])
+const showOrders = ref(false)
+
+const POINTS_PER_YUAN = 100
+
+async function refreshPoints() {
+  refreshingPoints.value = true
+  try {
+    const { data } = await payApi.points()
+    if (data.code === 200 && data.data != null) auth.updateUser({ points: data.data })
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    refreshingPoints.value = false
+  }
+}
+
+async function recharge() {
+  const amount = Number(rechargeAmount.value)
+  if (!Number.isFinite(amount) || amount < 0.01 || amount > 10000) {
+    toast.error('请输入 0.01 ~ 10000 之间的充值金额')
+    return
+  }
+  recharging.value = true
+  try {
+    const { data } = await payApi.recharge(amount)
+    if (data.code !== 200 || !data.data) {
+      toast.error(data.msg || '下单失败')
+      return
+    }
+    // 将支付宝已签名的表单写入 DOM 并自动提交，跳转到收银台
+    const box = document.createElement('div')
+    box.style.display = 'none'
+    box.innerHTML = data.data.payForm
+    document.body.appendChild(box)
+    const form = box.querySelector('form')
+    if (!form) {
+      box.remove()
+      toast.error('支付表单生成失败')
+      return
+    }
+    form.submit()
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    recharging.value = false
+  }
+}
+
+async function loadOrders() {
+  try {
+    const { data } = await payApi.orders()
+    if (data.code === 200 && data.data) orders.value = data.data
+  } catch {
+    /* 拦截器已提示 */
+  }
+}
+
+function toggleOrders() {
+  showOrders.value = !showOrders.value
+  if (showOrders.value) loadOrders()
+}
+
+function orderStatusText(status: number) {
+  return status === 1 ? '已支付' : status === 2 ? '已关闭' : '待支付'
+}
 
 function syncForm() {
   form.value = { username: auth.user?.username ?? '', email: auth.user?.email ?? '' }
@@ -248,6 +320,53 @@ async function deleteAccount() {
             </button>
           </div>
           <input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onAvatar" />
+        </div>
+      </div>
+    </div>
+
+    <!-- 积分与充值 -->
+    <div class="card mb-4 p-5">
+      <div class="mb-4 flex items-center justify-between">
+        <h3 class="text-sm font-medium text-ink">我的积分</h3>
+        <button class="btn-secondary !px-3 !py-1.5 text-xs" :disabled="refreshingPoints" @click="refreshPoints">
+          <AppIcon name="refresh" :size="13" :class="refreshingPoints ? 'animate-spin' : ''" />
+          刷新
+        </button>
+      </div>
+
+      <div class="flex items-baseline gap-2">
+        <span class="text-3xl font-medium text-ink">{{ auth.user?.points ?? 0 }}</span>
+        <span class="text-sm text-faint">积分</span>
+      </div>
+      <p class="mt-1 text-xs text-faint">充值比例：1 元 = {{ POINTS_PER_YUAN }} 积分，与智能体对话按用量消耗</p>
+
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <input
+          v-model="rechargeAmount"
+          type="number"
+          min="0.01"
+          max="10000"
+          step="0.01"
+          class="input w-32"
+          placeholder="充值金额(元)"
+        />
+        <button class="btn-primary" :disabled="recharging" @click="recharge">
+          <AppIcon v-if="recharging" name="refresh" :size="14" class="animate-spin" />
+          充值
+        </button>
+        <button class="btn-secondary" @click="toggleOrders">
+          {{ showOrders ? '收起记录' : '充值记录' }}
+        </button>
+      </div>
+
+      <div v-if="showOrders" class="mt-4 border-t border-line pt-3">
+        <p v-if="orders.length === 0" class="text-sm text-faint">暂无充值记录</p>
+        <div v-else class="space-y-2">
+          <div v-for="o in orders" :key="o.orderNo" class="flex items-center justify-between text-sm">
+            <span class="text-faint">{{ o.createTime }}</span>
+            <span class="text-ink">¥{{ o.amount }} → {{ o.points }} 积分</span>
+            <span :class="o.status === 1 ? 'text-ink' : 'text-faint'">{{ orderStatusText(o.status) }}</span>
+          </div>
         </div>
       </div>
     </div>

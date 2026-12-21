@@ -301,7 +301,8 @@ public class SysUserServiceImpl implements SysUserService {
                 user.getBanStartTime(),
                 user.getBanEndTime(),
                 user.getBanReason(),
-                user.getBanBy()
+                user.getBanBy(),
+                user.getPoints()
         );
 
         return Result.success(userVODto);

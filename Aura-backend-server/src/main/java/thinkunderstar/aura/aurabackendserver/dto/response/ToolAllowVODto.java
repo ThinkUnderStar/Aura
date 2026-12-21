@@ -9,4 +9,9 @@ public class ToolAllowVODto {
     private String choice;
     private String edition;
     private int enableWebSearch;
+
+    /**
+     * 1-账户有积分，允许继续；0-积分为0，走无积分死回复分路
+     */
+    private int hasPoints;
 }

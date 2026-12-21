@@ -423,3 +423,26 @@ async def sensitive_content_handler(state: State) -> State:
     """
     ai_message = AIMessage(content="根据相关规定，我无法回应您当前的问题。")
     return {"messages": [ai_message]}
+
+
+async def no_points_handler(state: State) -> State:
+    """
+    积分不足处理节点（硬编码返回，和 sensitive_content_handler 同构）。
+
+    当 Java 端查询到用户积分余额为 0（config 中 has_points == 0）时触发，
+    作为图内分流后的终点节点之一。它不调用任何 LLM 或工具，直接返回一条固定提示，
+    避免余额为 0 的用户消耗模型 token。
+
+    **执行位置**：
+    - 在 `save_human_session_memory` 节点之后。
+    - 作为 `has_points` 条件边的一个分支（has_points == 0 分支）。
+    - 执行完成后，直接进入 `save_ai_session_memory` 节点（保存提示消息）。
+
+    Args:
+        state (State): 当前图状态。
+
+    Returns:
+        State: 更新后的状态，追加一条固定提示的 AIMessage。
+    """
+    ai_message = AIMessage(content="您的积分已用完，请先充值后再继续对话。")
+    return {"messages": [ai_message]}

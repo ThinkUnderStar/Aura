@@ -30,6 +30,8 @@ class ChatDto(BaseModel):
     enable_web_search: int
     knowledge_bases: List[KnowledgeBaseDto]
     is_sensitive: int
+    # 1-账户有积分，允许对话；0-积分为0，走无积分死回复分路（Java 端查询后传入）
+    has_points: int = 1
 
 class ToolAllowDto(BaseModel):
     user_id: int
@@ -37,6 +39,8 @@ class ToolAllowDto(BaseModel):
     choice: str
     edition: str
     enable_web_search: int
+    # 1-账户有积分；0-积分为0，走无积分死回复分路（Java 端查询后传入）
+    has_points: int = 1
 
 class UpdateMessageDto(ChatDto):
     message: MessageSchema

@@ -42,7 +42,7 @@ Aura 提供以下能力：
 
 ```
 ┌─────────────────────┐
-│   Aura-frontend      │  Vue 3 + TypeScript + Vite (端口 5173)
+│   Aura-frontend      │  Vue 3 + TypeScript + Vite (端口 5280)
 │   (浏览器客户端)      │
 └──────────┬──────────┘
            │ HTTP / SSE（context-path: /aura，开发环境经 Vite 代理转发）
@@ -66,7 +66,7 @@ Aura 提供以下能力：
 | --- | --- | --- | --- |
 | `Aura-backend-server` | Java 21 / Spring Boot 3.5 | 8001 | **业务核心（自研）**：鉴权、业务 CRUD、限流、敏感词、SSE 流式编排与透传 |
 | `Aura-backend-ai` | Python / FastAPI + LangGraph | 8002 | AI 推理：LangGraph 智能体、RAG、双记忆、生图、联网搜索 |
-| `Aura-frontend` | Vue 3 + TS + Vite | 5173 | 用户界面，通过 HTTP/SSE 与主后端通信 |
+| `Aura-frontend` | Vue 3 + TS + Vite | 5280 | 用户界面，通过 HTTP/SSE 与主后端通信 |
 
 ## 三、技术栈
 
@@ -235,10 +235,10 @@ uvicorn main:app --host 0.0.0.0 --port 8002
 ```bash
 cd Aura-frontend
 npm install
-npm run dev              # http://localhost:5173
+npm run dev              # http://localhost:5280
 ```
 
-浏览器访问 `http://localhost:5173`，注册 / 登录后即可使用。
+浏览器访问 `http://localhost:5280`，注册 / 登录后即可使用。
 
 ### 启动顺序建议
 
@@ -258,8 +258,10 @@ npm run dev              # http://localhost:5173
 
 - 主后端：`8001`，context-path `/aura`
 - AI 服务：`8002`，前缀 `/api/v1`
-- 前端：`5173`，开发环境将 `/aura/**` 代理到 `localhost:8001`
+- 前端：`5280`，开发环境将 `/aura/**` 代理到 `localhost:8001`
 - 主后端通过 `WebClientConfig` 固定访问 `http://localhost:8002` 调用 AI 服务
+
+生产环境建议由 Nginx 托管 `Aura-frontend/dist` 并同源代理 `/aura/**` 到主后端，后端代码无需改动；配置与启动方式见 `Aura-frontend/README.md` 的「Nginx 生产部署」章节。
 
 ## 九、核心接口一览
 

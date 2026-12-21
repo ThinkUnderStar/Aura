@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import { streamChat, type InterruptPayload, type StreamHandlers } from '@/api/sse'
+import { streamChat, type InterruptPayload, type StreamHandlers, type UsagePayload } from '@/api/sse'
 import { useAuthStore } from '@/stores/auth'
 
 /**
@@ -17,12 +17,13 @@ export const useChatStreamStore = defineStore('chatStream', () => {
   const streamingAgents = ref<Record<number, boolean>>({})
   const streamingByAgent = ref<Record<number, string>>({})
   const interruptByAgent = ref<Record<number, InterruptPayload>>({})
+  const usageByAgent = ref<Record<number, UsagePayload>>({})
   const controllers = new Map<number, AbortController>()
 
   // 当前存活组件注册的收尾钩子：流结束时先把完整文本落库到视图的消息列表
-  let finalizeHook: ((agentId: number) => void) | null = null
+  let finalizeHook: ((agentId: number, usage: UsagePayload | null) => void) | null = null
 
-  function setFinalizeHook(fn: ((agentId: number) => void) | null) {
+  function setFinalizeHook(fn: ((agentId: number, usage: UsagePayload | null) => void) | null) {
     finalizeHook = fn
   }
 
@@ -34,11 +35,20 @@ export const useChatStreamStore = defineStore('chatStream', () => {
     interruptByAgent.value[agentId] = p
   }
 
+  function setUsage(agentId: number, u: UsagePayload) {
+    usageByAgent.value[agentId] = u
+    // 余额以服务端回传为准，同步到登录用户，避免积分展示滞后
+    const auth = useAuthStore()
+    auth.updateUser({ points: u.balance })
+  }
+
   /** 收尾：先让当前视图把完整文本落库，再清理流状态与连接 */
   function finalize(agentId: number) {
-    finalizeHook?.(agentId)
+    const usage = usageByAgent.value[agentId] ?? null
+    finalizeHook?.(agentId, usage)
     delete streamingByAgent.value[agentId]
     delete interruptByAgent.value[agentId]
+    delete usageByAgent.value[agentId]
     delete streamingAgents.value[agentId]
     controllers.delete(agentId)
   }
@@ -61,6 +71,7 @@ export const useChatStreamStore = defineStore('chatStream', () => {
     controllers.get(agentId)?.abort()
     delete streamingByAgent.value[agentId]
     delete interruptByAgent.value[agentId]
+    delete usageByAgent.value[agentId]
     delete streamingAgents.value[agentId]
     controllers.delete(agentId)
   }
@@ -72,6 +83,7 @@ export const useChatStreamStore = defineStore('chatStream', () => {
     streamingAgents.value = {}
     streamingByAgent.value = {}
     interruptByAgent.value = {}
+    usageByAgent.value = {}
   }
 
   // 登出后不允许后台流继续，统一中止
@@ -87,9 +99,11 @@ export const useChatStreamStore = defineStore('chatStream', () => {
     streamingAgents,
     streamingByAgent,
     interruptByAgent,
+    usageByAgent,
     runStream,
     appendText,
     setInterrupt,
+    setUsage,
     finalize,
     resetAgent,
     abortAll,

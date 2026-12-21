@@ -29,16 +29,60 @@ src/
 
 ```bash
 npm install
-npm run dev        # 开发，端口 5173
-npm run build      # 生产构建（vite build）
-npm run preview    # 预览构建产物
+npm run dev        # 构建并用 Nginx 启动前端，端口 80（http://localhost/）
+npm run build      # 仅生产构建（vite build）
+npm run nginx:stop    # 停止 Nginx
+npm run nginx:reload  # 重载 Nginx 配置
+
+# 如需 Vite 开发服务器（热更新，端口 5280）：
+npm run dev:vite
+npm run preview       # 预览构建产物
 ```
+
+> `npm run dev` 会先执行 `npm run build` 生成最新 `dist/`，再启动本机 `C:\nginx` 托管静态文件并代理 `/aura/**` 到后端。若修改源码，需重新执行 `npm run dev`（或 `npm run build` 后 `npm run nginx:reload`）才能生效。
 
 ## 环境与代理
 
 - 后端 Java：`http://localhost:8001`，context-path 为 `/aura`
 - 前端开发环境通过 Vite 代理将 `/aura/**` 转发到 `localhost:8001`（见 `vite.config.ts`），同时覆盖接口与静态资源（`/aura/uploads/**`）
-- API 基础路径由 `.env` 的 `VITE_API_BASE` 控制，生产环境可改为后端域名或同源
+- API 基础路径由 `.env` 的 `VITE_API_BASE` 控制，生产环境保持 `/aura` 即可（同源）
+
+## Nginx 生产部署（后端代码不动）
+
+生产环境不再依赖 Vite 代理：Nginx 直接托管 `dist/`，并把 `/aura/**` 同源代理到 Java 后端。后端仍监听 `8001`，无需任何改动。
+
+```bash
+npm run build
+```
+
+**本地 Nginx**
+
+```bash
+# 1. 将构建产物放到 /usr/share/nginx/html（或与配置中 root 一致）
+# 2. 复制配置并按实际路径修改 root / proxy_pass
+cp nginx/aura.conf /etc/nginx/conf.d/aura.conf
+nginx -t && systemctl reload nginx
+```
+
+**Docker**
+
+```bash
+docker build -t aura-frontend .
+# 后端在宿主机时（Linux 需 --add-host=host.docker.internal:host-gateway）
+docker run --rm -p 8080:80 \
+  -e BACKEND_UPSTREAM=host.docker.internal:8001 \
+  --add-host=host.docker.internal:host-gateway \
+  aura-frontend
+```
+
+若后端与前端同处一个 Docker 网络，把 `BACKEND_UPSTREAM` 改为后端服务名（默认 `aura-backend-server:8001`）。
+
+配置要点：
+
+- `/aura/**` → `http://127.0.0.1:8001`（Docker 中为 `${BACKEND_UPSTREAM}`），`proxy_pass` 末尾不带 `/`，保留 `/aura` 前缀
+- 关闭 `proxy_buffering`，保证 SSE 流式输出实时到达前端
+- `client_max_body_size 600m`，覆盖 500MB 文档上传
+- `/assets/` 长缓存，`index.html` 不缓存，Vue Router history 模式回退到 `index.html`
 
 ## 关键约定
 
