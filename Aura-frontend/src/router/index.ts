@@ -4,6 +4,8 @@ import { useAuthStore } from '@/stores/auth'
 const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: () => import('@/views/auth/LoginView.vue'), meta: { public: true } },
   { path: '/register', name: 'register', component: () => import('@/views/auth/RegisterView.vue'), meta: { public: true } },
+  // 支付宝同步跳转落地页（固定页面，公开访问，不依赖登录态）
+  { path: '/pay/result', name: 'pay-result', component: () => import('@/views/pay/PayResultView.vue'), meta: { public: true } },
 
   {
     path: '/',
@@ -23,6 +25,7 @@ const routes: RouteRecordRaw[] = [
       },
       { path: 'notifications', name: 'notifications', component: () => import('@/views/notification/NotificationView.vue') },
       { path: 'feedback', name: 'feedback', component: () => import('@/views/feedback/FeedbackView.vue') },
+      { path: 'recharge', name: 'recharge', component: () => import('@/views/pay/RechargeView.vue') },
       { path: 'profile', name: 'profile', component: () => import('@/views/profile/ProfileView.vue') },
     ],
   },

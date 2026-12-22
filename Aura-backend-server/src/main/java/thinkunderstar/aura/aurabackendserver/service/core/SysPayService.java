@@ -5,7 +5,8 @@ import thinkunderstar.aura.aurabackendserver.dto.request.RechargeDto;
 import thinkunderstar.aura.aurabackendserver.dto.response.PayOrderVODto;
 import thinkunderstar.aura.aurabackendserver.dto.response.PaymentOrderVODto;
 
-import java.util.List;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+
 import java.util.Map;
 
 public interface SysPayService {
@@ -28,9 +29,12 @@ public interface SysPayService {
     String notify(Map<String, String> params);
 
     /**
-     * 查询当前用户的充值记录。
+     * 查询当前用户的充值记录（分页）。
+     *
+     * @param page 页码，从 1 开始
+     * @param size 每页条数
      */
-    Result<List<PaymentOrderVODto>> myOrders();
+    Result<Page<PaymentOrderVODto>> myOrders(int page, int size);
 
     /**
      * 查询当前用户的最新积分。

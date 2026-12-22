@@ -14,6 +14,7 @@ export const MAIN_NAV: NavItem[] = [
   { name: '团队', path: '/workspaces', icon: 'users' },
   { name: '通知', path: '/notifications', icon: 'bell' },
   { name: '反馈', path: '/feedback', icon: 'mail' },
+  { name: '积分充值', path: '/recharge', icon: 'sparkle' },
 ]
 
 /** 移动端底部标签（最多 5 项，其余入口收敛到个人中心） */

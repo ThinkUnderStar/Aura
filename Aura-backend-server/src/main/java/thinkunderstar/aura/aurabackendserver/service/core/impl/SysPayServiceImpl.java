@@ -8,6 +8,7 @@ import com.alipay.api.internal.util.AlipaySignature;
 import com.alipay.api.request.AlipayTradePagePayRequest;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -176,9 +177,14 @@ public class SysPayServiceImpl implements SysPayService {
             }
 
             // 6. 积分入账（原子自增，不用先读后写，避免并发覆盖）
-            userService.lambdaUpdate()
+            boolean pointsUpdated = userService.lambdaUpdate()
                     .eq(User::getId, order.getUserId())
-                    .setSql("points = points + " + order.getPoints());
+                    .setSql("points = COALESCE(points, 0) + " + order.getPoints())
+                    .update();
+            if (!pointsUpdated) {
+                // 用户不存在时回滚订单状态，避免出现"已支付但积分没入账"
+                throw new IllegalStateException("用户不存在，积分入账失败: userId=" + order.getUserId());
+            }
             log.info("[alipay notify] 入账成功: orderNo={}, userId={}, points={}",
                     orderNo, order.getUserId(), order.getPoints());
             return "success";
@@ -192,22 +198,29 @@ public class SysPayServiceImpl implements SysPayService {
     }
 
     @Override
-    public Result<List<PaymentOrderVODto>> myOrders() {
+    public Result<Page<PaymentOrderVODto>> myOrders(int page, int size) {
         long userId = StpUtil.getLoginIdAsLong();
-        List<PaymentOrder> orders = paymentOrderService.list(
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        Page<PaymentOrder> orderPage = paymentOrderService.page(
+                new Page<>(safePage, safeSize),
                 new LambdaQueryWrapper<PaymentOrder>()
                         .eq(PaymentOrder::getUserId, userId)
-                        .orderByDesc(PaymentOrder::getCreateTime));
-        List<PaymentOrderVODto> result = new ArrayList<>();
-        for (PaymentOrder order : orders) {
+                        .orderByDesc(PaymentOrder::getCreateTime)
+                        .orderByDesc(PaymentOrder::getId));
+        Page<PaymentOrderVODto> result = new Page<>(
+                orderPage.getCurrent(), orderPage.getSize(), orderPage.getTotal());
+        List<PaymentOrderVODto> records = new ArrayList<>();
+        for (PaymentOrder order : orderPage.getRecords()) {
             PaymentOrderVODto vo = new PaymentOrderVODto();
             vo.setOrderNo(order.getOrderNo());
             vo.setAmount(order.getAmount());
             vo.setPoints(order.getPoints());
             vo.setStatus(order.getStatus());
             vo.setCreateTime(order.getCreateTime());
-            result.add(vo);
+            records.add(vo);
         }
+        result.setRecords(records);
         return Result.success(result);
     }
 

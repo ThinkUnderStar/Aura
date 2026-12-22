@@ -1,11 +1,35 @@
 <script setup lang="ts">
 import { watch, onBeforeUnmount } from 'vue'
+import { gsap } from 'gsap'
 import AppIcon from './AppIcon.vue'
+import { motionReduced } from '@/utils/motion'
 
 const props = withDefaults(defineProps<{ open: boolean; title?: string; width?: string }>(), {
   width: 'max-w-md',
 })
 const emit = defineEmits<{ (e: 'close'): void }>()
+
+function onEnter(el: Element, done: () => void) {
+  if (motionReduced) return done()
+  const panel = el.querySelector('[data-modal-panel]')
+  gsap.killTweensOf([el, panel].filter(Boolean))
+  const tl = gsap.timeline({ onComplete: done })
+  tl.fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.18, ease: 'power1.out' })
+  if (panel) {
+    tl.fromTo(
+      panel,
+      { autoAlpha: 0, y: 12, scale: 0.985 },
+      { autoAlpha: 1, y: 0, scale: 1, duration: 0.28, ease: 'power3.out' },
+      0,
+    )
+  }
+}
+
+function onLeave(el: Element, done: () => void) {
+  if (motionReduced) return done()
+  gsap.killTweensOf(el)
+  gsap.to(el, { autoAlpha: 0, duration: 0.16, ease: 'power1.in', onComplete: done })
+}
 
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
@@ -22,13 +46,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 <template>
   <Teleport to="body">
-    <Transition name="fade">
+    <Transition :css="false" @enter="onEnter" @leave="onLeave">
       <div
         v-if="open"
         class="fixed inset-0 z-50 flex items-end justify-center bg-black/20 p-0 sm:items-center sm:p-4"
         @click.self="emit('close')"
       >
         <div
+          data-modal-panel
           class="w-full rounded-t-lg border border-line bg-surface shadow-lift sm:rounded-lg"
           :class="width"
         >
@@ -46,14 +71,3 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
     </Transition>
   </Teleport>
 </template>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>

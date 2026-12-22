@@ -330,9 +330,13 @@ async def save_human_session_memory(state: State,config: RunnableConfig) -> Stat
             index_params=index_params
         )
 
-     #将HumanMessage的信息存入用于完整记忆检索的milvus向量数据库中
-    embed_messages = await embed_memory(message.content,message)
-    await vector_store(embed_messages,memory_collection_name)
+    # 将HumanMessage的信息存入用于完整记忆检索的milvus向量数据库中
+    try:
+        embed_messages = await embed_memory(message.content, message)
+        await vector_store(embed_messages, memory_collection_name)
+    except Exception:
+        # 记忆写入失败只记录日志，不能打断对话流（否则末尾 [USAGE] 无法发出，导致不扣费）
+        logging.exception("会话记忆向量写入失败, agent_id=%s, message_id=%s", agent_id, message.id)
 
     return state
 
@@ -383,9 +387,13 @@ async def save_ai_session_memory(state: State,config: RunnableConfig) -> State:
         await db.commit()
         await db.refresh(message)
 
-     #将HumanMessage的信息存入用于完整记忆检索的milvus向量数据库中
-    embed_messages = await embed_memory(message.content,message)
-    await vector_store(embed_messages,memory_collection_name)
+    # 将HumanMessage的信息存入用于完整记忆检索的milvus向量数据库中
+    try:
+        embed_messages = await embed_memory(message.content, message)
+        await vector_store(embed_messages, memory_collection_name)
+    except Exception:
+        # 记忆写入失败只记录日志，不能打断对话流（否则末尾 [USAGE] 无法发出，导致不扣费）
+        logging.exception("会话记忆向量写入失败, agent_id=%s, message_id=%s", agent_id, message.id)
 
     return state
 

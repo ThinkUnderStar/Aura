@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { payApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificationStore } from '@/stores/notification'
 import { useThemeStore } from '@/stores/theme'
@@ -26,6 +27,18 @@ async function logout() {
   menuOpen.value = false
   await auth.logout()
   router.push('/login')
+}
+
+// 打开菜单时顺手拉一次最新积分，避免长时间停留后显示旧余额
+async function toggleMenu() {
+  menuOpen.value = !menuOpen.value
+  if (!menuOpen.value) return
+  try {
+    const { data } = await payApi.points()
+    if (data.code === 200 && data.data != null) auth.updateUser({ points: data.data })
+  } catch {
+    /* 拦截器已提示 */
+  }
 }
 </script>
 
@@ -57,7 +70,7 @@ async function logout() {
 
       <!-- 用户菜单 -->
       <div class="relative">
-        <button class="rounded-full" @click="menuOpen = !menuOpen">
+        <button class="rounded-full" @click="toggleMenu">
           <AppAvatar :src="auth.user?.avatar" :name="auth.user?.username" :size="32" />
         </button>
 
@@ -74,6 +87,16 @@ async function logout() {
             <div class="border-b border-line px-4 py-2.5">
               <p class="truncate text-sm font-medium text-ink">{{ auth.user?.username }}</p>
               <p class="text-xs text-faint">{{ auth.user?.email || auth.user?.phone || '—' }}</p>
+              <button
+                class="mt-2 flex w-full items-center justify-between rounded-sm border border-line bg-surface-muted px-2.5 py-1.5 text-xs transition-colors hover:border-line-strong"
+                @click="router.push('/recharge'); menuOpen = false"
+              >
+                <span class="flex items-center gap-1.5 text-muted">
+                  <AppIcon name="sparkle" :size="13" />
+                  剩余积分
+                </span>
+                <span class="font-medium text-ink">{{ (auth.user?.points ?? 0).toLocaleString() }}</span>
+              </button>
             </div>
 
             <!-- 主题切换 -->

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { gsap } from 'gsap'
 import { authApi, payApi, userApi } from '@/api'
-import type { PaymentOrderVO } from '@/types'
+import { motionReduced, revealIn, rollNumber } from '@/utils/motion'
 import { useAuthStore } from '@/stores/auth'
 import { useAvatarGenStore } from '@/stores/avatarGen'
 import { toast } from '@/stores/toast'
@@ -43,20 +44,31 @@ const deleting = ref(false)
 
 const isAdmin = computed(() => auth.isAdmin)
 
-// ==================== 积分与充值 ====================
-const rechargeAmount = ref('')
-const recharging = ref(false)
+// ==================== 积分 ====================
 const refreshingPoints = ref(false)
-const orders = ref<PaymentOrderVO[]>([])
-const showOrders = ref(false)
+const pageRef = ref<HTMLElement | null>(null)
+const pointsValue = computed(() => auth.user?.points ?? 0)
+const displayedPoints = ref(motionReduced ? pointsValue.value : 0)
+let pointsTween: gsap.core.Tween | null = null
+let revealCtx: gsap.Context | null = null
 
-const POINTS_PER_YUAN = 100
+function rollPoints(to: number, from = displayedPoints.value) {
+  pointsTween?.kill()
+  pointsTween = rollNumber(from, to, (v) => {
+    displayedPoints.value = v
+  }, 0.8)
+}
 
 async function refreshPoints() {
   refreshingPoints.value = true
   try {
     const { data } = await payApi.points()
-    if (data.code === 200 && data.data != null) auth.updateUser({ points: data.data })
+    if (data.code === 200 && data.data != null) {
+      const next = data.data
+      const prev = auth.user?.points ?? next
+      auth.updateUser({ points: next })
+      if (next !== prev) rollPoints(next, prev)
+    }
   } catch {
     /* 拦截器已提示 */
   } finally {
@@ -64,55 +76,22 @@ async function refreshPoints() {
   }
 }
 
-async function recharge() {
-  const amount = Number(rechargeAmount.value)
-  if (!Number.isFinite(amount) || amount < 0.01 || amount > 10000) {
-    toast.error('请输入 0.01 ~ 10000 之间的充值金额')
-    return
+// 每次进入个人中心自动拉取一次最新积分
+onMounted(() => {
+  refreshPoints()
+  // 积分从 0 滚动到当前值；卡片依次淡入
+  rollPoints(pointsValue.value, 0)
+  if (pageRef.value) {
+    revealCtx = gsap.context(() => {
+      revealIn(pageRef.value!.querySelectorAll('[data-reveal]'), { stagger: 0.06 })
+    }, pageRef.value)
   }
-  recharging.value = true
-  try {
-    const { data } = await payApi.recharge(amount)
-    if (data.code !== 200 || !data.data) {
-      toast.error(data.msg || '下单失败')
-      return
-    }
-    // 将支付宝已签名的表单写入 DOM 并自动提交，跳转到收银台
-    const box = document.createElement('div')
-    box.style.display = 'none'
-    box.innerHTML = data.data.payForm
-    document.body.appendChild(box)
-    const form = box.querySelector('form')
-    if (!form) {
-      box.remove()
-      toast.error('支付表单生成失败')
-      return
-    }
-    form.submit()
-  } catch {
-    /* 拦截器已提示 */
-  } finally {
-    recharging.value = false
-  }
-}
+})
 
-async function loadOrders() {
-  try {
-    const { data } = await payApi.orders()
-    if (data.code === 200 && data.data) orders.value = data.data
-  } catch {
-    /* 拦截器已提示 */
-  }
-}
-
-function toggleOrders() {
-  showOrders.value = !showOrders.value
-  if (showOrders.value) loadOrders()
-}
-
-function orderStatusText(status: number) {
-  return status === 1 ? '已支付' : status === 2 ? '已关闭' : '待支付'
-}
+onBeforeUnmount(() => {
+  pointsTween?.kill()
+  revealCtx?.revert()
+})
 
 function syncForm() {
   form.value = { username: auth.user?.username ?? '', email: auth.user?.email ?? '' }
@@ -296,11 +275,11 @@ async function deleteAccount() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-2xl px-4 py-8 md:px-8">
+  <div ref="pageRef" class="mx-auto max-w-2xl px-4 py-8 md:px-8">
     <h1 class="mb-6 text-lg font-medium text-ink">个人中心</h1>
 
     <!-- 头像 -->
-    <div class="card mb-4 p-5">
+    <div data-reveal class="card mb-4 p-5">
       <div class="flex items-center gap-4">
         <AppAvatar :src="auth.user?.avatar" :name="auth.user?.username" :size="64" />
         <div>
@@ -324,8 +303,8 @@ async function deleteAccount() {
       </div>
     </div>
 
-    <!-- 积分与充值 -->
-    <div class="card mb-4 p-5">
+    <!-- 积分 -->
+    <div data-reveal class="card mb-4 p-5">
       <div class="mb-4 flex items-center justify-between">
         <h3 class="text-sm font-medium text-ink">我的积分</h3>
         <button class="btn-secondary !px-3 !py-1.5 text-xs" :disabled="refreshingPoints" @click="refreshPoints">
@@ -335,44 +314,13 @@ async function deleteAccount() {
       </div>
 
       <div class="flex items-baseline gap-2">
-        <span class="text-3xl font-medium text-ink">{{ auth.user?.points ?? 0 }}</span>
+        <span class="text-3xl font-medium text-ink">{{ displayedPoints.toLocaleString() }}</span>
         <span class="text-sm text-faint">积分</span>
-      </div>
-      <p class="mt-1 text-xs text-faint">充值比例：1 元 = {{ POINTS_PER_YUAN }} 积分，与智能体对话按用量消耗</p>
-
-      <div class="mt-4 flex flex-wrap items-center gap-2">
-        <input
-          v-model="rechargeAmount"
-          type="number"
-          min="0.01"
-          max="10000"
-          step="0.01"
-          class="input w-32"
-          placeholder="充值金额(元)"
-        />
-        <button class="btn-primary" :disabled="recharging" @click="recharge">
-          <AppIcon v-if="recharging" name="refresh" :size="14" class="animate-spin" />
-          充值
-        </button>
-        <button class="btn-secondary" @click="toggleOrders">
-          {{ showOrders ? '收起记录' : '充值记录' }}
-        </button>
-      </div>
-
-      <div v-if="showOrders" class="mt-4 border-t border-line pt-3">
-        <p v-if="orders.length === 0" class="text-sm text-faint">暂无充值记录</p>
-        <div v-else class="space-y-2">
-          <div v-for="o in orders" :key="o.orderNo" class="flex items-center justify-between text-sm">
-            <span class="text-faint">{{ o.createTime }}</span>
-            <span class="text-ink">¥{{ o.amount }} → {{ o.points }} 积分</span>
-            <span :class="o.status === 1 ? 'text-ink' : 'text-faint'">{{ orderStatusText(o.status) }}</span>
-          </div>
-        </div>
       </div>
     </div>
 
     <!-- 基本信息 -->
-    <div class="card mb-4 p-5">
+    <div data-reveal class="card mb-4 p-5">
       <div class="mb-4 flex items-center justify-between">
         <h3 class="text-sm font-medium text-ink">基本信息</h3>
         <button v-if="!editing" class="btn-secondary !px-3 !py-1.5 text-xs" @click="startEdit">
@@ -447,7 +395,7 @@ async function deleteAccount() {
     </div>
 
     <!-- 账号操作 -->
-    <div class="card p-5">
+    <div data-reveal class="card p-5">
       <h3 class="mb-4 text-sm font-medium text-ink">账号操作</h3>
       <div class="flex flex-wrap gap-2">
         <button class="btn-secondary" @click="logout">

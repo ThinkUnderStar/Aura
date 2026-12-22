@@ -33,9 +33,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                         "/auth/register/user",
                         "/captcha/get",
                         // 支付宝异步回调：由支付宝服务器发起，无法携带 satoken，靠验签鉴权
-                        "/pay/notify",
-                        // 支付宝同步跳转落地页，仅做提示
-                        "/pay/return"
+                        "/pay/notify"
                 );
     }
 }

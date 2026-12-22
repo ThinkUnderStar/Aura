@@ -5,11 +5,29 @@ from typing import List, Dict
 from langchain_classic.embeddings import CacheBackedEmbeddings
 from langchain_classic.storage import LocalFileStore
 from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.core.config import settings
 #缓存设置
 from app.core.llm import embedding_llm
 from app.db.mysql.entities import DocumentEntity, MessageEntity
+
+# Milvus 会话记忆集合 text 字段为 VARCHAR(4096)，按 UTF-8 字节校验
+MEMORY_TEXT_MAX_BYTES = 4096
+memory_text_splitter = RecursiveCharacterTextSplitter(chunk_size=600, chunk_overlap=60)
+
+
+def _split_memory_text(content: str) -> List[str]:
+    """长文本先按语义切块，再按 UTF-8 字节兜底切分，确保每块不超过 Milvus VARCHAR 上限。"""
+    chunks = memory_text_splitter.split_text(content or "")
+    safe_chunks = []
+    for chunk in chunks:
+        raw = chunk.encode("utf-8")
+        for i in range(0, len(raw), MEMORY_TEXT_MAX_BYTES):
+            part = raw[i:i + MEMORY_TEXT_MAX_BYTES].decode("utf-8", errors="ignore")
+            if part:
+                safe_chunks.append(part)
+    return safe_chunks
 
 embedding_cache = CacheBackedEmbeddings.from_bytes_store(
         underlying_embeddings=embedding_llm,
@@ -66,18 +84,16 @@ async def embed_memory(content: str,message: MessageEntity) -> List[dict]:
         - 如需分块嵌入超长内容，可参考 `embedding_docs` 函数，使用 `RecursiveCharacterTextSplitter` 进行分割。
         - 返回的字典列表可直接用于 Milvus 插入操作。
     """
-    documents = [Document(page_content=content)]
+    chunks = _split_memory_text(content)
 
-    message_embed = await embedding_cache.aembed_documents(
-        [split_document.page_content for split_document in documents]
-    )
+    message_embed = await embedding_cache.aembed_documents(chunks)
 
-    # 封装最后的结果
+    # 封装最后的结果：同一条消息的所有分块共享 message_id 等元数据
     embed_messages = []
     for i, e in enumerate(message_embed):
         embed_messages.append(
             {
-                "text": documents[i].page_content,
+                "text": chunks[i],
                 "vector": e,
                 "message_id": message.id,
                 "message_role": message.role,

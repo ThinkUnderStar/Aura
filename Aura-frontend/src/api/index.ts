@@ -227,8 +227,8 @@ export const adminApi = {
 export const payApi = {
   /** 创建充值订单，返回支付宝支付表单（HTML），前端写入 DOM 自动提交 */
   recharge: (amount: number) => http.post<Result<PayOrderVO>>('/pay/recharge', { amount }),
-  /** 我的充值记录 */
-  orders: () => http.get<Result<PaymentOrderVO[]>>('/pay/orders'),
+  /** 我的充值记录（分页） */
+  orders: (page = 1, size = 10) => http.get<Result<Page<PaymentOrderVO>>>('/pay/orders', { params: { page, size } }),
   /** 最新积分 */
   points: () => http.get<Result<number>>('/pay/points'),
 }

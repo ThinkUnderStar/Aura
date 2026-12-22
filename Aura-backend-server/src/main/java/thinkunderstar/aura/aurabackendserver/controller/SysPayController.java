@@ -1,6 +1,7 @@
 package thinkunderstar.aura.aurabackendserver.controller;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,7 +17,6 @@ import thinkunderstar.aura.aurabackendserver.dto.response.PaymentOrderVODto;
 import thinkunderstar.aura.aurabackendserver.service.core.SysPayService;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -58,23 +58,14 @@ public class SysPayController {
     }
 
     /**
-     * 支付完成后的同步跳转页回调地址（return_url），仅做提示，入账以异步通知为准。
-     */
-    @GetMapping(value = "/return", produces = MediaType.TEXT_HTML_VALUE)
-    public String returnPage() {
-        return "<!DOCTYPE html><html><head><meta charset=\"UTF-8\">"
-                + "<title>支付完成</title></head><body>"
-                + "<h2>支付已提交</h2><p>积分将在支付确认后自动到账，请返回 Aura 查看。</p>"
-                + "</body></html>";
-    }
-
-    /**
-     * 查询当前用户的充值记录。
+     * 查询当前用户的充值记录（分页）。
      */
     @GetMapping("/orders")
     @SaCheckLogin
-    public Result<List<PaymentOrderVODto>> myOrders() {
-        return sysPayService.myOrders();
+    public Result<Page<PaymentOrderVODto>> myOrders(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return sysPayService.myOrders(page, size);
     }
 
     /**

@@ -87,9 +87,10 @@ alipay:
   charset: "UTF-8"
   format: "json"
   # 异步回调地址：需公网可达（本地调试可用 ngrok），域名后需带 context-path /aura，
-  # ngrok 应指向 Aura 后端 8001 端口；回调验签通过后自动入账积分。
+  # 穿透可指向 Nginx(80) 或 Aura 后端(8001)；回调验签通过后自动入账积分。
   notify-url: "https://your-domain.example/aura/pay/notify"
-  return-url: "https://your-domain.example/aura/pay/return"
+  # 同步跳转地址：前端固定的支付成功页（前端路由 /pay/result，由 Nginx 静态托管）
+  return-url: "https://your-domain.example/pay/result"
 
 ############## 对话计费单价配置 ##############
 # 每次对话在流结束时按实际 token 用量换算积分并扣减，
